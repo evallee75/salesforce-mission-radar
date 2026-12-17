@@ -69,7 +69,7 @@ jobs:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy_retry.outputs.page_url || steps.deploy_last.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,5 +78,24 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+      # GitHub ne « voit » parfois pas encore l'artefact qui vient d'être envoyé
+      # (« No artifacts named github-pages were found ») : on patiente puis on réessaie.
+      # Seul un échec de la 3e tentative met le workflow en erreur.
       - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Patienter avant la 2e tentative
+        if: steps.deploy.outcome == 'failure'
+        run: sleep 30
+      - id: deploy_retry
+        name: Déployer (2e tentative)
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - name: Patienter avant la 3e tentative
+        if: steps.deploy_retry.outcome == 'failure'
+        run: sleep 90
+      - id: deploy_last
+        name: Déployer (3e tentative)
+        if: steps.deploy_retry.outcome == 'failure'
         uses: actions/deploy-pages@v4
